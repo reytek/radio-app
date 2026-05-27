@@ -270,7 +270,7 @@ export default function App() {
               </View>
             </TouchableOpacity>
           )}
-          contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
+          contentContainerStyle={{ padding: 20, paddingBottom: 125 }}
           ListHeaderComponent={<Text style={styles.sectionTitle}>Últimas Notícias</Text>}
         />
       )}
@@ -456,8 +456,8 @@ const TabItem = ({ icon, label, active, onPress }) => (
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  tabContent: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, paddingTop: 10 },
-  logo: { width: width * 0.75, height: 130, marginBottom: 20, transform: [{ translateY: -60 }] },
+  tabContent: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, paddingTop: 10, paddingBottom: 110 },
+  logo: { width: width * 0.75, height: 130, marginBottom: 20, transform: [{ translateY: -35 }] },
   playerCard: {
     width: '100%',
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
@@ -498,17 +498,17 @@ const styles = StyleSheet.create({
   newsInfo: { padding: 15 },
   newsTitle: { color: COLORS.text, fontSize: 17, fontWeight: 'bold', lineHeight: 22 },
   newsDate: { color: COLORS.textDim, fontSize: 13, marginTop: 8 },
-
+ 
   tabBar: { 
     flexDirection: 'row', 
-    height: 105, 
+    height: 110, 
     backgroundColor: '#0A0A0A', 
     borderTopWidth: 1, 
     borderTopColor: '#222',
     position: 'absolute',
     bottom: 0,
     width: '100%',
-    paddingBottom: 35
+    paddingBottom: 42
   },
   tabItem: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   tabLabel: { fontSize: 11, marginTop: 4, fontWeight: '700' },

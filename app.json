@@ -6,6 +6,11 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
+    "androidNavigationBar": {
+      "visible": "always",
+      "backgroundColor": "#0A0A0A",
+      "barStyle": "light-content"
+    },
     "newArchEnabled": false,
     "splash": {
       "image": "./assets/splash.png",
