@@ -29,9 +29,7 @@
       "package": "com.culturadepicos.app",
       "permissions": [
         "INTERNET",
-        "MODIFY_AUDIO_SETTINGS",
-        "FOREGROUND_SERVICE",
-        "FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+        "MODIFY_AUDIO_SETTINGS"
       ]
     },
     "web": {
