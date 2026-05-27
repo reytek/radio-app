@@ -52,11 +52,18 @@ export default function App() {
 
   // Configura o áudio global na inicialização
   useEffect(() => {
-    setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: true,
-      interruptionMode: 'mixWithOthers',
-    }).catch(err => console.log('Erro ao configurar modo de áudio:', err));
+    const initAudio = async () => {
+      try {
+        await setAudioModeAsync({
+          playsInSilentMode: true,
+          shouldPlayInBackground: true,
+          interruptionMode: 'mixWithOthers',
+        });
+      } catch (err) {
+        console.log('Erro ao configurar modo de áudio:', err);
+      }
+    };
+    initAudio();
   }, []);
 
   // Verifica se o aviso de bateria deve ser exibido no Android
@@ -82,11 +89,12 @@ export default function App() {
     setShowBatteryModal(false);
     try {
       await AsyncStorage.setItem('@dismissed_battery_warning', 'true');
-      Linking.sendIntent('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS')
-        .catch(err => {
-          console.log('Erro ao enviar intent:', err);
-          Linking.openSettings(); // Fallback
-        });
+      try {
+        await Linking.sendIntent('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS');
+      } catch (err) {
+        console.log('Erro ao enviar intent:', err);
+        Linking.openSettings(); // Fallback
+      }
     } catch (e) {
       console.log('Erro ao salvar AsyncStorage:', e);
     }
@@ -103,18 +111,25 @@ export default function App() {
 
   // Controla o registro de controles na tela de bloqueio (essencial para Android background, se suportado)
   useEffect(() => {
-    if (player && typeof player.setActiveForLockScreen === 'function') {
-      if (playerStatus?.playing) {
-        player.setActiveForLockScreen(true, {
-          title: metadata.title,
-          artist: metadata.artist,
-          albumTitle: 'Rádio Cultura de Picos',
-          artworkUrl: 'https://culturadepicos.com.br/wp-content/uploads/2023/11/logo.png'
-        }).catch(err => console.log('Erro ao configurar lock screen:', err));
-      } else {
-        player.setActiveForLockScreen(false).catch(err => console.log('Erro ao desativar lock screen:', err));
+    const updateLockScreen = async () => {
+      if (player && typeof player.setActiveForLockScreen === 'function') {
+        try {
+          if (playerStatus?.playing) {
+            await player.setActiveForLockScreen(true, {
+              title: metadata.title,
+              artist: metadata.artist,
+              albumTitle: 'Rádio Cultura de Picos',
+              artworkUrl: 'https://culturadepicos.com.br/wp-content/uploads/2023/11/logo.png'
+            });
+          } else {
+            await player.setActiveForLockScreen(false);
+          }
+        } catch (err) {
+          console.log('Erro ao configurar lock screen:', err);
+        }
       }
-    }
+    };
+    updateLockScreen();
   }, [playerStatus?.playing, metadata.title, metadata.artist]);
 
   useEffect(() => {
