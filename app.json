@@ -40,7 +40,14 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": [],
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "8aeef300-40d3-4467-b462-d5da4fe8fc14"

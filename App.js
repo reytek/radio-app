@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, Text, View, Image, TouchableOpacity, FlatList, Linking, Dimensions, ActivityIndicator, Modal, Animated, Share, Easing, Alert } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { Audio } from 'expo-av';
+import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -37,9 +37,9 @@ const decodeHtmlEntities = (str) => {
 };
 
 export default function App() {
-  const [sound, setSound] = useState();
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const player = useAudioPlayer(null);
+  const playerStatus = useAudioPlayerStatus(player);
+
   const [news, setNews] = useState([]);
   const [newsLoading, setNewsLoading] = useState(false);
   const [newsError, setNewsError] = useState(false);
@@ -48,8 +48,17 @@ export default function App() {
   const [selectedNews, setSelectedNews] = useState(null);
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
+  // Configura o áudio global na inicialização
   useEffect(() => {
-    if (isPlaying) {
+    setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: true,
+      interruptionMode: 'mixWithOthers',
+    }).catch(err => console.log('Erro ao configurar modo de áudio:', err));
+  }, []);
+
+  useEffect(() => {
+    if (playerStatus?.playing) {
       Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -74,51 +83,19 @@ export default function App() {
         useNativeDriver: true,
       }).start();
     }
-  }, [isPlaying]);
+  }, [playerStatus?.playing]);
 
   async function togglePlayback() {
     try {
-      // Configura o áudio para tocar mesmo com o celular bloqueado
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: false,
-        staysActiveInBackground: true,
-        playsInSilentModeIOS: true,
-        shouldDuckAndroid: true,
-        playThroughEarpieceAndroid: false,
-      });
-
-      if (isPlaying) {
-        if (sound) {
-          await sound.unloadAsync(); // Descarrega completamente da memória para limpar o buffer ao vivo
-          setSound(null);
-        }
-        setIsPlaying(false);
+      if (playerStatus?.playing) {
+        player.pause();
+        player.replace(null);
       } else {
-        if (sound) {
-          await sound.playAsync();
-        } else {
-          setLoading(true);
-          const { sound: newSound } = await Audio.Sound.createAsync(
-            { uri: 'https://str02.kfmidia.com.br:6672/stream' },
-            { shouldPlay: true, isLooping: false, volume: 1.0 },
-            (status) => {
-              if (status.didJustFinish) setIsPlaying(false);
-              if (status.error) {
-                console.log('Erro no player:', status.error);
-                setIsPlaying(false);
-                setLoading(false);
-                Alert.alert('Erro', 'Não foi possível se conectar à transmissão. Verifique sua conexão de rede.');
-              }
-            }
-          );
-          setSound(newSound);
-          setLoading(false);
-        }
-        setIsPlaying(true);
+        player.replace('https://str02.kfmidia.com.br:6672/stream');
+        player.play();
       }
     } catch (error) {
       console.log('Erro ao tocar rádio:', error);
-      setLoading(false);
       Alert.alert('Erro', 'Ocorreu um erro ao tentar reproduzir a rádio. Verifique sua conexão.');
     }
   }
@@ -186,10 +163,6 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    return sound ? () => sound.unloadAsync() : undefined;
-  }, [sound]);
-
   const renderRadio = () => (
     <View style={styles.tabContent}>
       <Image 
@@ -205,17 +178,17 @@ export default function App() {
         </View>
 
         <Animated.View style={[styles.playButtonWrapper, { transform: [{ scale: pulseAnim }] }]}>
-          <TouchableOpacity style={styles.playButtonTouchable} onPress={togglePlayback} disabled={loading}>
+          <TouchableOpacity style={styles.playButtonTouchable} onPress={togglePlayback} disabled={playerStatus?.isBuffering}>
             <LinearGradient
               colors={['#FFC107', '#FF9800']}
               style={styles.playGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
             >
-              {loading ? (
+              {playerStatus?.isBuffering ? (
                 <ActivityIndicator color="black" size="large" />
               ) : (
-                <Ionicons name={isPlaying ? "pause" : "play"} size={44} color="black" style={{ marginLeft: isPlaying ? 0 : 4 }} />
+                <Ionicons name={playerStatus?.playing ? "pause" : "play"} size={44} color="black" style={{ marginLeft: playerStatus?.playing ? 0 : 4 }} />
               )}
             </LinearGradient>
           </TouchableOpacity>
