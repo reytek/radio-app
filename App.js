@@ -255,7 +255,7 @@ export default function App() {
           renderItem={({ item }) => (
             <TouchableOpacity style={styles.newsCard} onPress={() => setSelectedNews(item)}>
               <Image 
-                source={item._embedded?.['wp:featuredmedia']?.[0]?.source_url ? { uri: item._embedded['wp:featuredmedia'][0].source_url } : require('./assets/splash.png')} 
+                source={item._embedded?.['wp:featuredmedia']?.[0]?.source_url ? { uri: item._embedded['wp:featuredmedia'][0].source_url } : require('./assets/logo.png')} 
                 style={styles.newsImage} 
                 resizeMode="cover"
               />

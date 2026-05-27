@@ -16,3 +16,7 @@ web-build/
 # ngrok
 ngrok-v3/
 ngrok-v3.zip
+
+# native folders
+android/
+ios/
