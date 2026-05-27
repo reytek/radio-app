@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, Image, TouchableOpacity, FlatList, Linking, Dimensions, ActivityIndicator, Modal, Animated, Share, Easing, Alert } from 'react-native';
+import { StyleSheet, Text, View, Image, TouchableOpacity, FlatList, Linking, Dimensions, ActivityIndicator, Modal, Animated, Share, Easing, Alert, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const { width } = Dimensions.get('window');
 
@@ -47,27 +48,72 @@ export default function App() {
   const [metadata, setMetadata] = useState({ title: 'Rádio Cultura de Picos', artist: '104,3 FM - Ao Vivo' });
   const [selectedNews, setSelectedNews] = useState(null);
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
+  const [showBatteryModal, setShowBatteryModal] = useState(false);
 
   // Configura o áudio global na inicialização
   useEffect(() => {
     setAudioModeAsync({
       playsInSilentMode: true,
       shouldPlayInBackground: true,
-      interruptionMode: 'doNotMix',
+      interruptionMode: 'mixWithOthers',
     }).catch(err => console.log('Erro ao configurar modo de áudio:', err));
   }, []);
 
-  // Controla o registro de controles na tela de bloqueio (essencial para Android background)
+  // Verifica se o aviso de bateria deve ser exibido no Android
   useEffect(() => {
-    if (playerStatus?.playing) {
-      player.setActiveForLockScreen(true, {
-        title: metadata.title,
-        artist: metadata.artist,
-        albumTitle: 'Rádio Cultura de Picos',
-        artworkUrl: 'https://culturadepicos.com.br/wp-content/uploads/2023/11/logo.png'
-      }).catch(err => console.log('Erro ao configurar lock screen:', err));
-    } else {
-      player.setActiveForLockScreen(false).catch(err => console.log('Erro ao desativar lock screen:', err));
+    const checkBatteryOptimizations = async () => {
+      if (Platform.OS === 'android') {
+        try {
+          const value = await AsyncStorage.getItem('@dismissed_battery_warning');
+          if (value !== 'true') {
+            setTimeout(() => {
+              setShowBatteryModal(true);
+            }, 2500);
+          }
+        } catch (e) {
+          console.log('Erro ao ler AsyncStorage:', e);
+        }
+      }
+    };
+    checkBatteryOptimizations();
+  }, []);
+
+  const handleConfigureBattery = async () => {
+    setShowBatteryModal(false);
+    try {
+      await AsyncStorage.setItem('@dismissed_battery_warning', 'true');
+      Linking.sendIntent('android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS')
+        .catch(err => {
+          console.log('Erro ao enviar intent:', err);
+          Linking.openSettings(); // Fallback
+        });
+    } catch (e) {
+      console.log('Erro ao salvar AsyncStorage:', e);
+    }
+  };
+
+  const handleDismissBattery = async () => {
+    setShowBatteryModal(false);
+    try {
+      await AsyncStorage.setItem('@dismissed_battery_warning', 'true');
+    } catch (e) {
+      console.log('Erro ao salvar AsyncStorage:', e);
+    }
+  };
+
+  // Controla o registro de controles na tela de bloqueio (essencial para Android background, se suportado)
+  useEffect(() => {
+    if (player && typeof player.setActiveForLockScreen === 'function') {
+      if (playerStatus?.playing) {
+        player.setActiveForLockScreen(true, {
+          title: metadata.title,
+          artist: metadata.artist,
+          albumTitle: 'Rádio Cultura de Picos',
+          artworkUrl: 'https://culturadepicos.com.br/wp-content/uploads/2023/11/logo.png'
+        }).catch(err => console.log('Erro ao configurar lock screen:', err));
+      } else {
+        player.setActiveForLockScreen(false).catch(err => console.log('Erro ao desativar lock screen:', err));
+      }
     }
   }, [playerStatus?.playing, metadata.title, metadata.artist]);
 
@@ -421,6 +467,47 @@ export default function App() {
         <TabItem icon="newspaper" label="NOTÍCIAS" active={activeTab === 'news'} onPress={() => setActiveTab('news')} />
         <TabItem icon="mail" label="CONTATO" active={activeTab === 'contact'} onPress={() => setActiveTab('contact')} />
       </View>
+
+      {/* Modal de Configuração de Bateria para Android */}
+      <Modal
+        visible={showBatteryModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowBatteryModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.batteryModalCard}>
+            <LinearGradient
+              colors={['#FF6F00', '#F9A825']}
+              style={styles.batteryHeaderGradient}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+            >
+              <Ionicons name="battery-dead" size={28} color="black" />
+              <Text style={styles.batteryModalTitle}>Segundo Plano</Text>
+            </LinearGradient>
+            
+            <View style={styles.batteryModalBody}>
+              <Text style={styles.batteryModalText}>
+                Para ouvir a rádio em segundo plano ou com a tela bloqueada sem cortes, é necessário desativar as restrições de bateria deste aplicativo.
+              </Text>
+              
+              <Text style={styles.batteryModalInstruction}>
+                Ao clicar abaixo, nas configurações que abrirem, altere a opção de economia para {"\n"}
+                <Text style={{ fontWeight: 'bold', color: COLORS.primary }}>"Sem restrições"</Text>.
+              </Text>
+
+              <TouchableOpacity style={styles.batteryConfirmBtn} onPress={handleConfigureBattery}>
+                <Text style={styles.batteryConfirmBtnText}>Configurar Agora</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.batteryDismissBtn} onPress={handleDismissBattery}>
+                <Text style={styles.batteryDismissBtnText}>Não mostrar novamente</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </LinearGradient>
   );
 }
@@ -606,5 +693,86 @@ const styles = StyleSheet.create({
     color: '#000000',
     fontWeight: 'bold',
     fontSize: 15,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20
+  },
+  batteryModalCard: {
+    width: '100%',
+    backgroundColor: '#1E1E1E',
+    borderRadius: 25,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#333',
+    elevation: 20,
+    shadowColor: '#000',
+    shadowOpacity: 0.5,
+    shadowRadius: 15,
+    shadowOffset: { width: 0, height: 10 }
+  },
+  batteryHeaderGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 25,
+    gap: 15
+  },
+  batteryModalTitle: {
+    color: 'black',
+    fontSize: 20,
+    fontWeight: '800'
+  },
+  batteryModalBody: {
+    padding: 20,
+    alignItems: 'center'
+  },
+  batteryModalText: {
+    color: '#FFF',
+    fontSize: 15,
+    lineHeight: 22,
+    textAlign: 'center',
+    marginBottom: 15
+  },
+  batteryModalInstruction: {
+    color: '#BDBDBD',
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    padding: 15,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
+    width: '100%',
+    marginBottom: 20
+  },
+  batteryConfirmBtn: {
+    backgroundColor: COLORS.primary,
+    paddingVertical: 14,
+    width: '100%',
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+    elevation: 3
+  },
+  batteryConfirmBtnText: {
+    color: 'black',
+    fontWeight: 'bold',
+    fontSize: 16
+  },
+  batteryDismissBtn: {
+    paddingVertical: 12,
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  batteryDismissBtnText: {
+    color: '#BDBDBD',
+    fontSize: 14,
+    textDecorationLine: 'underline'
   }
 });
