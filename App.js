@@ -53,9 +53,23 @@ export default function App() {
     setAudioModeAsync({
       playsInSilentMode: true,
       shouldPlayInBackground: true,
-      interruptionMode: 'mixWithOthers',
+      interruptionMode: 'doNotMix',
     }).catch(err => console.log('Erro ao configurar modo de áudio:', err));
   }, []);
+
+  // Controla o registro de controles na tela de bloqueio (essencial para Android background)
+  useEffect(() => {
+    if (playerStatus?.playing) {
+      player.setActiveForLockScreen(true, {
+        title: metadata.title,
+        artist: metadata.artist,
+        albumTitle: 'Rádio Cultura de Picos',
+        artworkUrl: 'https://culturadepicos.com.br/wp-content/uploads/2023/11/logo.png'
+      }).catch(err => console.log('Erro ao configurar lock screen:', err));
+    } else {
+      player.setActiveForLockScreen(false).catch(err => console.log('Erro ao desativar lock screen:', err));
+    }
+  }, [playerStatus?.playing, metadata.title, metadata.artist]);
 
   useEffect(() => {
     if (playerStatus?.playing) {
