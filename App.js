@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, Image, TouchableOpacity, FlatList, Linking, Dimensions, ActivityIndicator, Modal, Animated, Share, Easing } from 'react-native';
+import { StyleSheet, Text, View, Image, TouchableOpacity, FlatList, Linking, Dimensions, ActivityIndicator, Modal, Animated, Share, Easing, Alert } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { Audio } from 'expo-av';
 import { StatusBar } from 'expo-status-bar';
@@ -18,11 +18,31 @@ const COLORS = {
   textDim: '#BDBDBD'
 };
 
+const decodeHtmlEntities = (str) => {
+  if (!str) return '';
+  return str
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#039;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#8211;/g, '-')
+    .replace(/&#8212;/g, '—')
+    .replace(/&#8216;/g, '‘')
+    .replace(/&#8217;/g, '’')
+    .replace(/&#8220;/g, '“')
+    .replace(/&#8221;/g, '”')
+    .replace(/&#038;/g, '&')
+    .replace(/&nbsp;/g, ' ');
+};
+
 export default function App() {
   const [sound, setSound] = useState();
   const [isPlaying, setIsPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
   const [news, setNews] = useState([]);
+  const [newsLoading, setNewsLoading] = useState(false);
+  const [newsError, setNewsError] = useState(false);
   const [activeTab, setActiveTab] = useState('radio');
   const [metadata, setMetadata] = useState({ title: 'Rádio Cultura de Picos', artist: '104,3 FM - Ao Vivo' });
   const [selectedNews, setSelectedNews] = useState(null);
@@ -83,7 +103,12 @@ export default function App() {
             { shouldPlay: true, isLooping: false, volume: 1.0 },
             (status) => {
               if (status.didJustFinish) setIsPlaying(false);
-              if (status.error) console.log('Erro no player:', status.error);
+              if (status.error) {
+                console.log('Erro no player:', status.error);
+                setIsPlaying(false);
+                setLoading(false);
+                Alert.alert('Erro', 'Não foi possível se conectar à transmissão. Verifique sua conexão de rede.');
+              }
             }
           );
           setSound(newSound);
@@ -94,6 +119,7 @@ export default function App() {
     } catch (error) {
       console.log('Erro ao tocar rádio:', error);
       setLoading(false);
+      Alert.alert('Erro', 'Ocorreu um erro ao tentar reproduzir a rádio. Verifique sua conexão.');
     }
   }
 
@@ -130,12 +156,30 @@ export default function App() {
     }
   };
 
-  useEffect(() => {
-    fetch('https://culturadepicos.com.br/wp-json/wp/v2/posts?_embed&per_page=10')
-      .then(res => res.json())
-      .then(data => setNews(data))
-      .catch(err => console.log(err));
+  const fetchNews = async () => {
+    setNewsLoading(true);
+    setNewsError(false);
+    try {
+      const response = await fetch('https://culturadepicos.com.br/wp-json/wp/v2/posts?_embed&per_page=10');
+      if (!response.ok) {
+        throw new Error('Falha ao buscar notícias');
+      }
+      const data = await response.json();
+      if (Array.isArray(data)) {
+        setNews(data);
+      } else {
+        throw new Error('Retorno inválido da API de notícias');
+      }
+    } catch (error) {
+      console.log('Erro na busca de notícias:', error);
+      setNewsError(true);
+    } finally {
+      setNewsLoading(false);
+    }
+  };
 
+  useEffect(() => {
+    fetchNews();
     fetchMetadata();
     const interval = setInterval(fetchMetadata, 15000); // Tenta atualizar a cada 15 segundos
 
@@ -189,29 +233,47 @@ export default function App() {
 
   const renderNews = () => (
     <View style={{ flex: 1 }}>
-      <FlatList
-        data={news}
-        keyExtractor={item => item.id.toString()}
-        renderItem={({ item }) => (
-          <TouchableOpacity style={styles.newsCard} onPress={() => setSelectedNews(item)}>
-            <Image 
-              source={{ uri: item._embedded?.['wp:featuredmedia']?.[0]?.source_url || 'https://via.placeholder.com/400' }} 
-              style={styles.newsImage} 
-            />
-            <View style={styles.newsInfo}>
-              <View style={styles.newsHeaderRow}>
-                <Text style={styles.newsTitle} numberOfLines={2}>{item.title.rendered.replace(/&#8211;/g, '-')}</Text>
-                <TouchableOpacity onPress={() => handleShare(item)} style={styles.miniShare}>
-                  <Ionicons name="share-social" size={20} color={COLORS.primary} />
-                </TouchableOpacity>
-              </View>
-              <Text style={styles.newsDate}>📅 {new Date(item.date).toLocaleDateString('pt-BR')}</Text>
-            </View>
+      {newsLoading && news.length === 0 ? (
+        <View style={styles.centerContainer}>
+          <ActivityIndicator color={COLORS.primary} size="large" />
+          <Text style={styles.loadingText}>Carregando notícias...</Text>
+        </View>
+      ) : newsError && news.length === 0 ? (
+        <View style={styles.centerContainer}>
+          <Ionicons name="alert-circle-outline" size={48} color={COLORS.primary} style={{ marginBottom: 10 }} />
+          <Text style={styles.errorText}>Não foi possível carregar as notícias.</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={fetchNews}>
+            <Text style={styles.retryButtonText}>Tentar Novamente</Text>
           </TouchableOpacity>
-        )}
-        contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
-        ListHeaderComponent={<Text style={styles.sectionTitle}>Últimas Notícias</Text>}
-      />
+        </View>
+      ) : (
+        <FlatList
+          data={news}
+          keyExtractor={item => item.id.toString()}
+          refreshing={newsLoading}
+          onRefresh={fetchNews}
+          renderItem={({ item }) => (
+            <TouchableOpacity style={styles.newsCard} onPress={() => setSelectedNews(item)}>
+              <Image 
+                source={item._embedded?.['wp:featuredmedia']?.[0]?.source_url ? { uri: item._embedded['wp:featuredmedia'][0].source_url } : require('./assets/splash.png')} 
+                style={styles.newsImage} 
+                resizeMode="cover"
+              />
+              <View style={styles.newsInfo}>
+                <View style={styles.newsHeaderRow}>
+                  <Text style={styles.newsTitle} numberOfLines={2}>{decodeHtmlEntities(item.title.rendered)}</Text>
+                  <TouchableOpacity onPress={() => handleShare(item)} style={styles.miniShare}>
+                    <Ionicons name="share-social" size={20} color={COLORS.primary} />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.newsDate}>📅 {new Date(item.date).toLocaleDateString('pt-BR')}</Text>
+              </View>
+            </TouchableOpacity>
+          )}
+          contentContainerStyle={{ padding: 20, paddingBottom: 100 }}
+          ListHeaderComponent={<Text style={styles.sectionTitle}>Últimas Notícias</Text>}
+        />
+      )}
 
       <Modal 
         visible={!!selectedNews} 
@@ -225,7 +287,7 @@ export default function App() {
             </TouchableOpacity>
             <View style={styles.headerTextContainer}>
               <Text style={styles.modalTitle} numberOfLines={1}>Cultura Notícias</Text>
-              <Text style={styles.modalSubtitle} numberOfLines={1}>{selectedNews?.title?.rendered?.replace(/&#8211;/g, '-')}</Text>
+              <Text style={styles.modalSubtitle} numberOfLines={1}>{decodeHtmlEntities(selectedNews?.title?.rendered)}</Text>
             </View>
             <TouchableOpacity onPress={() => handleShare(selectedNews)} style={styles.modalShareButton}>
               <Ionicons name="share-social" size={24} color={COLORS.primary} />
@@ -235,6 +297,15 @@ export default function App() {
             source={{ uri: selectedNews?.link }} 
             style={styles.webview}
             startInLoadingState={true}
+            onShouldStartLoadWithRequest={(request) => {
+              const isDomain = request.url.match(/^https?:\/\/(www\.)?culturadepicos\.com\.br/);
+              const isBlank = request.url.startsWith('about:blank');
+              if (isDomain || isBlank) {
+                return true;
+              }
+              Linking.openURL(request.url).catch(err => console.log('Erro ao abrir link externo:', err));
+              return false;
+            }}
             injectedJavaScript={`
               (function() {
                 const hideSelectors = [
@@ -287,7 +358,7 @@ export default function App() {
   const handleShare = async (item) => {
     try {
       await Share.share({
-        message: `${item.title.rendered.replace(/&#8211;/g, '-')}\n\nConfira na Rádio Cultura de Picos:\n${item.link}`,
+        message: `${decodeHtmlEntities(item.title.rendered)}\n\nConfira na Rádio Cultura de Picos:\n${item.link}`,
       });
     } catch (error) {
       console.log('Erro ao compartilhar:', error);
@@ -514,5 +585,39 @@ const styles = StyleSheet.create({
   },
   modalShareButton: {
     padding: 10,
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  loadingText: {
+    color: COLORS.textDim,
+    fontSize: 16,
+    marginTop: 10,
+  },
+  errorText: {
+    color: COLORS.text,
+    fontSize: 16,
+    marginTop: 10,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  retryButton: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 25,
+    paddingVertical: 12,
+    borderRadius: 25,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  retryButtonText: {
+    color: '#000000',
+    fontWeight: 'bold',
+    fontSize: 15,
   }
 });
