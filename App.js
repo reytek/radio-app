@@ -119,7 +119,6 @@ export default function App() {
     try {
       if (playerStatus?.playing) {
         player.pause();
-        player.replace(null);
       } else {
         player.replace('https://str02.kfmidia.com.br:6672/stream');
         player.play();
