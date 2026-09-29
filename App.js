@@ -19,9 +19,9 @@ const COLORS = {
 };
 
 const DEFAULT_CONFIG = {
-  stream_url: 'https://str02.kfmidia.com.br:6672/stream',
+  stream_url: 'https://streaming.sistemakfmidia.com.br/listen/culturadepicoscombr/radio.mp3',
   metadata_api_url: 'https://culturadepicos.com.br/getpgm.php',
-  news_api_url: 'https://culturadepicos.com.br/wp-json/wp/v2/posts?_embed&per_page=10',
+  news_api_url: 'https://www.culturadepicos.com.br/noticias',
   whatsapp_url: 'https://api.whatsapp.com/send?phone=5589999830304',
   whatsapp_display: '(89) 9 9983 - 0304',
   phone_url: 'tel:558934229393',
@@ -33,7 +33,7 @@ const DEFAULT_CONFIG = {
   instagram_url: 'https://www.instagram.com/culturafmdepicos/',
   facebook_url: 'https://www.facebook.com/culturadepicos',
   youtube_url: 'https://www.youtube.com/channel/UCvyovWJljPlaWzogEdJgGWw',
-  privacy_policy_url: 'https://culturadepicos.com.br/politica-de-privacidade',
+  privacy_policy_url: 'https://www.culturadepicos.com.br/politica-de-privacidade',
 };
 
 const REMOTE_CONFIG_URL = 'https://raw.githubusercontent.com/reytek/cultura-fm-config/main/config.json';
@@ -54,6 +54,47 @@ const decodeHtmlEntities = (str) => {
     .replace(/&#8221;/g, '”')
     .replace(/&#038;/g, '&')
     .replace(/&nbsp;/g, ' ');
+};
+
+const parseNewsFromHtml = (html) => {
+  const items = [];
+  const regex = /<a[^>]*href="(\/noticia\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  let count = 0;
+  while ((match = regex.exec(html)) !== null && count < 30) {
+    const link = match[1];
+    const cardContent = match[2];
+    
+    // Extract title
+    const titleMatch = cardContent.match(/<h[234][^>]*>([\s\S]*?)<\/h[234]>/i);
+    const title = titleMatch ? titleMatch[1].replace(/<[^>]+>/g, '').trim() : '';
+
+    // Extract image
+    const imgMatch = cardContent.match(/<img[^>]*src="([^"]+)"/i);
+    const imageUrl = imgMatch ? imgMatch[1].trim() : '';
+
+    // Extract excerpt
+    const excerptMatch = cardContent.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+    const excerpt = excerptMatch ? excerptMatch[1].replace(/<[^>]+>/g, '').trim() : '';
+
+    // Extract category
+    const catMatch = cardContent.match(/<span[^>]*style="[^"]*background-color[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
+    const category = catMatch ? catMatch[1].replace(/<[^>]+>/g, '').trim() : '';
+
+    if (title && link) {
+      count++;
+      items.push({
+        id: `kf-${count}-${link}`,
+        title: decodeHtmlEntities(title),
+        link: link.startsWith('http') ? link : `https://www.culturadepicos.com.br${link}`,
+        imageUrl: imageUrl,
+        excerpt: decodeHtmlEntities(excerpt),
+        category: decodeHtmlEntities(category) || 'NOTÍCIA',
+        date: new Date().toISOString()
+      });
+    }
+  }
+  return items;
 };
 
 export default function App() {
@@ -206,15 +247,37 @@ export default function App() {
     setNewsLoading(true);
     setNewsError(false);
     try {
-      const response = await fetch(config.news_api_url || DEFAULT_CONFIG.news_api_url);
+      const url = config.news_api_url || DEFAULT_CONFIG.news_api_url;
+      const response = await fetch(url);
       if (!response.ok) {
         throw new Error('Falha ao buscar notícias');
       }
-      const data = await response.json();
-      if (Array.isArray(data)) {
-        setNews(data);
+
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await response.json();
+        if (Array.isArray(data)) {
+          const formatted = data.map((item, idx) => ({
+            id: item.id || `wp-${idx}`,
+            title: decodeHtmlEntities(item.title?.rendered || item.title || ''),
+            link: item.link,
+            imageUrl: item._embedded?.['wp:featuredmedia']?.[0]?.source_url || item.imageUrl || '',
+            excerpt: decodeHtmlEntities(item.excerpt?.rendered || item.excerpt || ''),
+            category: 'NOTÍCIA',
+            date: item.date || new Date().toISOString(),
+          }));
+          setNews(formatted);
+          return;
+        }
+      }
+
+      // Se for HTML (novo portal KF Mídia)
+      const htmlText = await response.text();
+      const parsedItems = parseNewsFromHtml(htmlText);
+      if (parsedItems.length > 0) {
+        setNews(parsedItems);
       } else {
-        throw new Error('Retorno inválido da API de notícias');
+        throw new Error('Nenhuma notícia encontrada no portal');
       }
     } catch (error) {
       console.log('Erro na busca de notícias:', error);
@@ -264,10 +327,10 @@ export default function App() {
         </Animated.View>
 
         <View style={styles.socialRow}>
-          <SocialIcon name="whatsapp" color={COLORS.primary} url="https://api.whatsapp.com/send?phone=5589999830304" />
-          <SocialIcon name="instagram" color={COLORS.primary} url="https://www.instagram.com/culturafmdepicos/" />
-          <SocialIcon name="facebook" color={COLORS.primary} url="https://www.facebook.com/culturadepicos" />
-          <SocialIcon name="youtube" color={COLORS.primary} url="https://www.youtube.com/channel/UCvyovWJljPlaWzogEdJgGWw" />
+          <SocialIcon name="whatsapp" color={COLORS.primary} url={config.whatsapp_url || DEFAULT_CONFIG.whatsapp_url} />
+          <SocialIcon name="instagram" color={COLORS.primary} url={config.instagram_url || DEFAULT_CONFIG.instagram_url} />
+          <SocialIcon name="facebook" color={COLORS.primary} url={config.facebook_url || DEFAULT_CONFIG.facebook_url} />
+          <SocialIcon name="youtube" color={COLORS.primary} url={config.youtube_url || DEFAULT_CONFIG.youtube_url} />
         </View>
       </View>
     </View>
@@ -297,18 +360,26 @@ export default function App() {
           renderItem={({ item }) => (
             <TouchableOpacity style={styles.newsCard} onPress={() => setSelectedNews(item)}>
               <Image 
-                source={item._embedded?.['wp:featuredmedia']?.[0]?.source_url ? { uri: item._embedded['wp:featuredmedia'][0].source_url } : require('./assets/logo.png')} 
+                source={item.imageUrl ? { uri: item.imageUrl } : require('./assets/logo.png')} 
                 style={styles.newsImage} 
                 resizeMode="cover"
               />
               <View style={styles.newsInfo}>
                 <View style={styles.newsHeaderRow}>
-                  <Text style={styles.newsTitle} numberOfLines={2}>{decodeHtmlEntities(item.title.rendered)}</Text>
+                  <Text style={styles.newsTitle} numberOfLines={2}>{item.title}</Text>
                   <TouchableOpacity onPress={() => handleShare(item)} style={styles.miniShare}>
                     <Ionicons name="share-social" size={20} color={COLORS.primary} />
                   </TouchableOpacity>
                 </View>
-                <Text style={styles.newsDate}>📅 {new Date(item.date).toLocaleDateString('pt-BR')}</Text>
+                {item.excerpt ? (
+                  <Text style={styles.newsExcerpt} numberOfLines={2}>{item.excerpt}</Text>
+                ) : null}
+                <View style={styles.newsFooterRow}>
+                  <View style={styles.categoryBadge}>
+                    <Text style={styles.categoryBadgeText}>{item.category || 'NOTÍCIA'}</Text>
+                  </View>
+                  <Text style={styles.newsDate}>📅 {new Date(item.date).toLocaleDateString('pt-BR')}</Text>
+                </View>
               </View>
             </TouchableOpacity>
           )}
@@ -329,7 +400,7 @@ export default function App() {
             </TouchableOpacity>
             <View style={styles.headerTextContainer}>
               <Text style={styles.modalTitle} numberOfLines={1}>Cultura Notícias</Text>
-              <Text style={styles.modalSubtitle} numberOfLines={1}>{decodeHtmlEntities(selectedNews?.title?.rendered)}</Text>
+              <Text style={styles.modalSubtitle} numberOfLines={1}>{selectedNews?.title}</Text>
             </View>
             <TouchableOpacity onPress={() => handleShare(selectedNews)} style={styles.modalShareButton}>
               <Ionicons name="share-social" size={24} color={COLORS.primary} />
@@ -352,6 +423,10 @@ export default function App() {
               (function() {
                 const hideSelectors = [
                   'header',
+                  'header#topo',
+                  '.kf-site-radio > header',
+                  'footer',
+                  '#promocoes',
                   'nav',
                   '.elementor-location-header',
                   '.elementor-location-footer',
@@ -373,12 +448,11 @@ export default function App() {
                   }
                   #page { margin-top: 0 !important; padding-top: 0 !important; }
                   .elementor-section-wrap { padding-top: 0 !important; }
-                  /* Garante que o fundo do site não contraste mal com o app */
                   body { background-color: #FFFFFF !important; }
+                  main, article { padding-top: 15px !important; }
                 \`;
                 document.head.appendChild(style);
                 
-                // Remove via JS também para garantir
                 hideSelectors.forEach(selector => {
                   const elements = document.querySelectorAll(selector);
                   elements.forEach(el => el.style.display = 'none');
@@ -399,8 +473,9 @@ export default function App() {
 
   const handleShare = async (item) => {
     try {
+      if (!item) return;
       await Share.share({
-        message: `${decodeHtmlEntities(item.title.rendered)}\n\nConfira na Rádio Cultura de Picos:\n${item.link}`,
+        message: `${item.title}\n\nConfira na Rádio Cultura de Picos:\n${item.link}`,
       });
     } catch (error) {
       console.log('Erro ao compartilhar:', error);
@@ -413,6 +488,7 @@ export default function App() {
         <Text style={[styles.contactTitle, { fontSize: 20 }]}>Rádio Educativa de Picos - Cultura FM</Text>
         
         <TouchableOpacity style={styles.contactItem} onPress={() => Linking.openURL(config.phone_url || DEFAULT_CONFIG.phone_url)}>
+
           <Ionicons name="call" size={24} color={COLORS.primary} />
           <View style={styles.contactTextContent}>
             <Text style={styles.contactLabel}>Telefone</Text>
@@ -594,7 +670,11 @@ const styles = StyleSheet.create({
   newsImage: { width: '100%', height: 200 },
   newsInfo: { padding: 15 },
   newsTitle: { color: COLORS.text, fontSize: 17, fontWeight: 'bold', lineHeight: 22 },
-  newsDate: { color: COLORS.textDim, fontSize: 13, marginTop: 8 },
+  newsExcerpt: { color: COLORS.textDim, fontSize: 13, lineHeight: 18, marginTop: 6 },
+  newsFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 },
+  categoryBadge: { backgroundColor: 'rgba(249, 168, 37, 0.15)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(249, 168, 37, 0.3)' },
+  categoryBadgeText: { color: COLORS.primary, fontSize: 11, fontWeight: 'bold', textTransform: 'uppercase' },
+  newsDate: { color: COLORS.textDim, fontSize: 12 },
  
   tabBar: { 
     flexDirection: 'row', 
