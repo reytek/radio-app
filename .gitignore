@@ -20,3 +20,6 @@ ngrok-v3.zip
 # native folders
 android/
 ios/
+
+# separate remote config repo
+cultura-fm-config/

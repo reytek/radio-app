@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, Image, TouchableOpacity, FlatList, Linking, Dimensions, ActivityIndicator, Modal, Animated, Share, Easing, Alert, Platform } from 'react-native';
+import { StyleSheet, Text, View, Image, TouchableOpacity, FlatList, Linking, Dimensions, ActivityIndicator, Modal, Animated, Share, Easing, Alert, Platform, ScrollView } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
@@ -17,6 +17,26 @@ const COLORS = {
   text: '#FFFFFF',
   textDim: '#BDBDBD'
 };
+
+const DEFAULT_CONFIG = {
+  stream_url: 'https://str02.kfmidia.com.br:6672/stream',
+  metadata_api_url: 'https://culturadepicos.com.br/getpgm.php',
+  news_api_url: 'https://culturadepicos.com.br/wp-json/wp/v2/posts?_embed&per_page=10',
+  whatsapp_url: 'https://api.whatsapp.com/send?phone=5589999830304',
+  whatsapp_display: '(89) 9 9983 - 0304',
+  phone_url: 'tel:558934229393',
+  phone_display: '(89) 3422 - 9393',
+  email: 'gestaoculturafm@gmail.com',
+  email_secondary: 'financeiro@culturadepicos.com.br',
+  address_line1: 'Rua Padre Madeira, 380 A - Centro',
+  address_line2: 'Picos - PI, CEP: 64.600.018',
+  instagram_url: 'https://www.instagram.com/culturafmdepicos/',
+  facebook_url: 'https://www.facebook.com/culturadepicos',
+  youtube_url: 'https://www.youtube.com/channel/UCvyovWJljPlaWzogEdJgGWw',
+  privacy_policy_url: 'https://culturadepicos.com.br/politica-de-privacidade',
+};
+
+const REMOTE_CONFIG_URL = 'https://raw.githubusercontent.com/reytek/cultura-fm-config/main/config.json';
 
 const decodeHtmlEntities = (str) => {
   if (!str) return '';
@@ -37,6 +57,7 @@ const decodeHtmlEntities = (str) => {
 };
 
 export default function App() {
+  const [config, setConfig] = useState(DEFAULT_CONFIG);
   const player = useAudioPlayer(null);
   const playerStatus = useAudioPlayerStatus(player);
 
@@ -46,7 +67,26 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('radio');
   const [metadata, setMetadata] = useState({ title: 'Rádio Cultura de Picos', artist: '104,3 FM - Ao Vivo' });
   const [selectedNews, setSelectedNews] = useState(null);
+  const [privacyModalVisible, setPrivacyModalVisible] = useState(false);
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
+
+  // Carrega configuração remota dinâmica (com fallback seguro para configuração local)
+  useEffect(() => {
+    const fetchRemoteConfig = async () => {
+      try {
+        const response = await fetch(REMOTE_CONFIG_URL, { cache: 'no-cache' });
+        if (response.ok) {
+          const remoteData = await response.json();
+          if (remoteData && typeof remoteData === 'object') {
+            setConfig((prev) => ({ ...prev, ...remoteData }));
+          }
+        }
+      } catch (err) {
+        console.log('Utilizando configuração local padrão (offline fallback):', err);
+      }
+    };
+    fetchRemoteConfig();
+  }, []);
 
   // Configura o áudio global na inicialização
   useEffect(() => {
@@ -120,7 +160,7 @@ export default function App() {
       if (playerStatus?.playing) {
         player.pause();
       } else {
-        player.replace('https://str02.kfmidia.com.br:6672/stream');
+        player.replace(config.stream_url || DEFAULT_CONFIG.stream_url);
         player.play();
       }
     } catch (error) {
@@ -132,7 +172,7 @@ export default function App() {
   const fetchMetadata = async () => {
     try {
       // Utiliza a API oficial do site para buscar a programação/música em tempo real
-      const response = await fetch('https://culturadepicos.com.br/getpgm.php');
+      const response = await fetch(config.metadata_api_url || DEFAULT_CONFIG.metadata_api_url);
       const data = await response.json();
       
       let title = 'Rádio Cultura de Picos';
@@ -166,7 +206,7 @@ export default function App() {
     setNewsLoading(true);
     setNewsError(false);
     try {
-      const response = await fetch('https://culturadepicos.com.br/wp-json/wp/v2/posts?_embed&per_page=10');
+      const response = await fetch(config.news_api_url || DEFAULT_CONFIG.news_api_url);
       if (!response.ok) {
         throw new Error('Falha ao buscar notícias');
       }
@@ -372,28 +412,28 @@ export default function App() {
       <View style={styles.contactCard}>
         <Text style={[styles.contactTitle, { fontSize: 20 }]}>Rádio Educativa de Picos - Cultura FM</Text>
         
-        <TouchableOpacity style={styles.contactItem} onPress={() => Linking.openURL('tel:558934229393')}>
+        <TouchableOpacity style={styles.contactItem} onPress={() => Linking.openURL(config.phone_url || DEFAULT_CONFIG.phone_url)}>
           <Ionicons name="call" size={24} color={COLORS.primary} />
           <View style={styles.contactTextContent}>
             <Text style={styles.contactLabel}>Telefone</Text>
-            <Text style={styles.contactValue}>(89) 3422 - 9393</Text>
+            <Text style={styles.contactValue}>{config.phone_display || DEFAULT_CONFIG.phone_display}</Text>
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.contactItem} onPress={() => Linking.openURL('https://api.whatsapp.com/send?phone=5589999830304')}>
+        <TouchableOpacity style={styles.contactItem} onPress={() => Linking.openURL(config.whatsapp_url || DEFAULT_CONFIG.whatsapp_url)}>
           <Ionicons name="logo-whatsapp" size={24} color={COLORS.primary} />
           <View style={styles.contactTextContent}>
             <Text style={styles.contactLabel}>WhatsApp</Text>
-            <Text style={styles.contactValue}>(89) 9 9983 - 0304</Text>
+            <Text style={styles.contactValue}>{config.whatsapp_display || DEFAULT_CONFIG.whatsapp_display}</Text>
           </View>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.contactItem} onPress={() => Linking.openURL('mailto:gestaoculturafm@gmail.com')}>
+        <TouchableOpacity style={styles.contactItem} onPress={() => Linking.openURL(`mailto:${config.email || DEFAULT_CONFIG.email}`)}>
           <Ionicons name="mail" size={24} color={COLORS.primary} />
           <View style={styles.contactTextContent}>
             <Text style={styles.contactLabel}>E-mail</Text>
-            <Text style={[styles.contactValue, { fontSize: 13 }]} numberOfLines={1}>gestaoculturafm@gmail.com</Text>
-            <Text style={[styles.contactValue, { fontSize: 13, marginTop: 0 }]} numberOfLines={1}>financeiro@culturadepicos.com.br</Text>
+            <Text style={[styles.contactValue, { fontSize: 13 }]} numberOfLines={1}>{config.email || DEFAULT_CONFIG.email}</Text>
+            <Text style={[styles.contactValue, { fontSize: 13, marginTop: 0 }]} numberOfLines={1}>{config.email_secondary || DEFAULT_CONFIG.email_secondary}</Text>
           </View>
         </TouchableOpacity>
 
@@ -401,17 +441,25 @@ export default function App() {
           <Ionicons name="location" size={24} color={COLORS.primary} />
           <View style={styles.contactTextContent}>
             <Text style={styles.contactLabel}>Endereço</Text>
-            <Text style={styles.contactValue}>Rua Padre Madeira, 380 A - Centro</Text>
-            <Text style={[styles.contactValue, { marginTop: 0 }]}>Picos - PI, CEP: 64.600.018</Text>
+            <Text style={styles.contactValue}>{config.address_line1 || DEFAULT_CONFIG.address_line1}</Text>
+            <Text style={[styles.contactValue, { marginTop: 0 }]}>{config.address_line2 || DEFAULT_CONFIG.address_line2}</Text>
           </View>
         </View>
+
+        <TouchableOpacity style={styles.contactItem} onPress={() => setPrivacyModalVisible(true)}>
+          <Ionicons name="shield-checkmark" size={24} color={COLORS.primary} />
+          <View style={styles.contactTextContent}>
+            <Text style={styles.contactLabel}>Privacidade</Text>
+            <Text style={styles.contactValue}>Política de Privacidade</Text>
+          </View>
+        </TouchableOpacity>
       </View>
 
       <View style={[styles.socialRow, { marginTop: 20 }]}>
-        <SocialIcon name="whatsapp" color={COLORS.primary} url="https://api.whatsapp.com/send?phone=5589999830304" />
-        <SocialIcon name="instagram" color={COLORS.primary} url="https://www.instagram.com/culturafmdepicos/" />
-        <SocialIcon name="facebook" color={COLORS.primary} url="https://www.facebook.com/culturadepicos" />
-        <SocialIcon name="youtube" color={COLORS.primary} url="https://www.youtube.com/channel/UCvyovWJljPlaWzogEdJgGWw" />
+        <SocialIcon name="whatsapp" color={COLORS.primary} url={config.whatsapp_url || DEFAULT_CONFIG.whatsapp_url} />
+        <SocialIcon name="instagram" color={COLORS.primary} url={config.instagram_url || DEFAULT_CONFIG.instagram_url} />
+        <SocialIcon name="facebook" color={COLORS.primary} url={config.facebook_url || DEFAULT_CONFIG.facebook_url} />
+        <SocialIcon name="youtube" color={COLORS.primary} url={config.youtube_url || DEFAULT_CONFIG.youtube_url} />
       </View>
     </View>
   );
@@ -436,6 +484,53 @@ export default function App() {
         <TabItem icon="newspaper" label="NOTÍCIAS" active={activeTab === 'news'} onPress={() => setActiveTab('news')} />
         <TabItem icon="mail" label="CONTATO" active={activeTab === 'contact'} onPress={() => setActiveTab('contact')} />
       </View>
+
+      <Modal
+        visible={privacyModalVisible}
+        animationType="slide"
+        onRequestClose={() => setPrivacyModalVisible(false)}
+      >
+        <View style={styles.modalContainer}>
+          <View style={styles.modalHeader}>
+            <TouchableOpacity onPress={() => setPrivacyModalVisible(false)} style={styles.closeButton}>
+              <Ionicons name="chevron-down" size={32} color={COLORS.primary} />
+            </TouchableOpacity>
+            <View style={styles.headerTextContainer}>
+              <Text style={styles.modalTitle}>Política de Privacidade</Text>
+              <Text style={styles.modalSubtitle}>Rádio Cultura de Picos FM 104,3</Text>
+            </View>
+          </View>
+          <ScrollView style={{ flex: 1, padding: 20 }}>
+            <Text style={{ color: COLORS.primary, fontSize: 18, fontWeight: 'bold', marginBottom: 10 }}>Política de Privacidade</Text>
+            <Text style={{ color: COLORS.textDim, fontSize: 12, marginBottom: 15 }}>Última atualização: Fevereiro de 2026</Text>
+
+            <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, marginBottom: 15 }}>
+              A Rádio Educativa de Picos (Cultura FM 104,3 MHz) respeita a privacidade de seus ouvintes e leitores. Esta Política de Privacidade descreve como o nosso aplicativo mobile lida com as informações de seus usuários.
+            </Text>
+
+            <Text style={{ color: COLORS.primary, fontSize: 15, fontWeight: 'bold', marginTop: 10, marginBottom: 5 }}>1. Coleta e Uso de Dados Pessoais</Text>
+            <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, marginBottom: 10 }}>
+              • Sem Cadastro ou Login: Nós NÃO exigimos cadastro, criação de conta, nome, e-mail, telefone ou senha para que você utilize o aplicativo.{"\n"}
+              • Nenhum Dado Sensível Coletado: Não coletamos fotos, contatos, localização GPS precisa, dados financeiros ou arquivos do seu dispositivo.
+            </Text>
+
+            <Text style={{ color: COLORS.primary, fontSize: 15, fontWeight: 'bold', marginTop: 10, marginBottom: 5 }}>2. Transmissão e Dados Técnicos</Text>
+            <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, marginBottom: 10 }}>
+              O aplicativo realiza conexões com os servidores oficiais da emissora (culturadepicos.com.br) para transmissão do áudio ao vivo e exibição das últimas notícias. Dados técnicos normais de rede (endereço IP temporário) são processados exclusivamente para entregar o áudio e notícias com qualidade.
+            </Text>
+
+            <Text style={{ color: COLORS.primary, fontSize: 15, fontWeight: 'bold', marginTop: 10, marginBottom: 5 }}>3. Reprodução em Segundo Plano</Text>
+            <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, marginBottom: 10 }}>
+              O aplicativo utiliza funcionalidade de áudio em segundo plano (Media Playback) para permitir que a rádio continue tocando enquanto você utiliza outros apps ou com a tela apagada. Você pode pausar o som a qualquer momento pela central de notificações do celular.
+            </Text>
+
+            <Text style={{ color: COLORS.primary, fontSize: 15, fontWeight: 'bold', marginTop: 10, marginBottom: 5 }}>4. Contato</Text>
+            <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, marginBottom: 30 }}>
+              Dúvidas sobre a privacidade? Entre em contato pelo e-mail: gestaoculturafm@gmail.com ou pelo telefone (89) 3422-9393.
+            </Text>
+          </ScrollView>
+        </View>
+      </Modal>
     </LinearGradient>
   );
 }

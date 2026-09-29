@@ -1,0 +1,14 @@
+{
+  "stream_url": "https://str02.kfmidia.com.br:6672/stream",
+  "metadata_api_url": "https://culturadepicos.com.br/getpgm.php",
+  "news_api_url": "https://culturadepicos.com.br/wp-json/wp/v2/posts?_embed&per_page=10",
+  "whatsapp_url": "https://api.whatsapp.com/send?phone=5589999830304",
+  "phone_number": "(89) 3422 - 9393",
+  "email": "gestaoculturafm@gmail.com",
+  "email_secondary": "financeiro@culturadepicos.com.br",
+  "instagram_url": "https://www.instagram.com/culturafmdepicos/",
+  "facebook_url": "https://www.facebook.com/culturadepicos",
+  "youtube_url": "https://www.youtube.com/channel/UCvyovWJljPlaWzogEdJgGWw",
+  "privacy_policy_url": "https://culturadepicos.com.br/politica-de-privacidade",
+  "app_status": "online"
+}
