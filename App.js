@@ -5,6 +5,7 @@ import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-au
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import SCHEDULE_DEFAULT from './schedule.json';
 
 const { width } = Dimensions.get('window');
 
@@ -97,6 +98,40 @@ const parseNewsFromHtml = (html) => {
   return items;
 };
 
+const getCurrentProgram = (schedule) => {
+  try {
+    const list = Array.isArray(schedule) && schedule.length > 0 ? schedule : SCHEDULE_DEFAULT;
+    const now = new Date();
+    // Obtém o horário local no fuso horário do Brasil/Picos (UTC-3)
+    const localTimeString = now.toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' });
+    const localDate = new Date(localTimeString);
+    const day = localDate.getDay();
+    const currentMinutes = localDate.getHours() * 60 + localDate.getMinutes();
+
+    for (const prog of list) {
+      if (prog.dias_semana && prog.dias_semana.includes(day)) {
+        const [hIni, mIni] = prog.hora_inicio.split(':').map(Number);
+        const [hFim, mFim] = prog.hora_fim.split(':').map(Number);
+        const startMin = hIni * 60 + mIni;
+        let endMin = hFim * 60 + mFim;
+        if (endMin === 0 || (hFim === 23 && mFim === 59)) {
+          endMin = 24 * 60;
+        }
+
+        if (currentMinutes >= startMin && currentMinutes < endMin) {
+          return {
+            program: prog.nome,
+            locutor: prog.locutor || ''
+          };
+        }
+      }
+    }
+  } catch (err) {
+    console.log('Erro ao calcular programa:', err);
+  }
+  return { program: 'Rádio Cultura de Picos', locutor: '104,3 FM - Ao Vivo' };
+};
+
 export default function App() {
   const [config, setConfig] = useState(DEFAULT_CONFIG);
   const player = useAudioPlayer(null);
@@ -106,7 +141,15 @@ export default function App() {
   const [newsLoading, setNewsLoading] = useState(false);
   const [newsError, setNewsError] = useState(false);
   const [activeTab, setActiveTab] = useState('radio');
-  const [metadata, setMetadata] = useState({ title: 'Rádio Cultura de Picos', artist: '104,3 FM - Ao Vivo' });
+  const [metadata, setMetadata] = useState(() => {
+    const initialProg = getCurrentProgram(SCHEDULE_DEFAULT);
+    return {
+      title: 'Rádio Cultura de Picos',
+      artist: '104,3 FM - Ao Vivo',
+      program: initialProg.program,
+      locutor: initialProg.locutor
+    };
+  });
   const [selectedNews, setSelectedNews] = useState(null);
   const [privacyModalVisible, setPrivacyModalVisible] = useState(false);
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
@@ -153,8 +196,8 @@ export default function App() {
           if (playerStatus?.playing) {
             await player.setActiveForLockScreen(true, {
               title: metadata.title,
-              artist: metadata.artist,
-              albumTitle: 'Rádio Cultura de Picos',
+              artist: metadata.program ? `${metadata.artist} • ${metadata.program}` : metadata.artist,
+              albumTitle: 'Rádio Cultura de Picos 104,3 FM',
               artworkUrl: 'https://culturadepicos.com.br/wp-content/uploads/2023/11/logo.png'
             });
           } else {
@@ -166,7 +209,7 @@ export default function App() {
       }
     };
     updateLockScreen();
-  }, [playerStatus?.playing, metadata.title, metadata.artist]);
+  }, [playerStatus?.playing, metadata.title, metadata.artist, metadata.program]);
 
   useEffect(() => {
     if (playerStatus?.playing) {
@@ -212,6 +255,8 @@ export default function App() {
 
   const fetchMetadata = async () => {
     try {
+      const progInfo = getCurrentProgram(config.schedule);
+      
       const url = config.metadata_api_url || DEFAULT_CONFIG.metadata_api_url;
       const response = await fetch(url);
       if (!response.ok) {
@@ -219,25 +264,24 @@ export default function App() {
       }
       const data = await response.json();
       
-      let title = 'Rádio Cultura de Picos';
-      let artist = '104,3 FM - Ao Vivo';
+      let songTitle = 'Rádio Cultura de Picos';
+      let songArtist = '104,3 FM - Ao Vivo';
 
       // 1. Formato AzuraCast da KF Mídia (novo)
       if (data?.now_playing?.song) {
-        const songTitle = data.now_playing.song.title ? data.now_playing.song.title.trim() : '';
-        const songArtist = data.now_playing.song.artist ? data.now_playing.song.artist.trim() : '';
-        const songText = data.now_playing.song.text ? data.now_playing.song.text.trim() : '';
-        const streamer = data.live?.streamer_name ? data.live.streamer_name.trim() : '';
+        const title = data.now_playing.song.title ? data.now_playing.song.title.trim() : '';
+        const artist = data.now_playing.song.artist ? data.now_playing.song.artist.trim() : '';
+        const text = data.now_playing.song.text ? data.now_playing.song.text.trim() : '';
 
-        if (songTitle && songArtist && songArtist !== songTitle) {
-          title = songTitle;
-          artist = songArtist;
-        } else if (songText) {
-          title = songText;
-          artist = streamer || '104,3 FM - Ao Vivo';
-        } else if (songTitle) {
-          title = songTitle;
-          artist = streamer || '104,3 FM - Ao Vivo';
+        if (title && artist && artist !== title) {
+          songTitle = title;
+          songArtist = artist;
+        } else if (text) {
+          songTitle = text;
+          songArtist = '104,3 FM - Ao Vivo';
+        } else if (title) {
+          songTitle = title;
+          songArtist = '104,3 FM - Ao Vivo';
         }
       } 
       // 2. Formato legado WordPress/getpgm.php (fallback)
@@ -246,18 +290,28 @@ export default function App() {
         const musica = data.musica_ar ? data.musica_ar.trim() : '';
         
         if (musica !== '') {
-          title = musica;
-          artist = artista !== '' ? artista : '104,3 FM - Ao Vivo';
+          songTitle = musica;
+          songArtist = artista !== '' ? artista : '104,3 FM - Ao Vivo';
         } else if (artista !== '') {
-          title = artista;
-          artist = '104,3 FM - Ao Vivo';
+          songTitle = artista;
+          songArtist = '104,3 FM - Ao Vivo';
         }
       }
       
-      setMetadata({ title, artist });
+      setMetadata({ 
+        title: songTitle, 
+        artist: songArtist,
+        program: progInfo.program,
+        locutor: progInfo.locutor
+      });
     } catch (error) {
       console.log('Erro ao buscar metadados:', error);
-      setMetadata({ title: 'Rádio Cultura de Picos', artist: '104,3 FM - Ao Vivo' });
+      const progInfo = getCurrentProgram(config.schedule);
+      setMetadata(prev => ({ 
+        ...prev, 
+        program: progInfo.program, 
+        locutor: progInfo.locutor 
+      }));
     }
   };
 
@@ -323,7 +377,17 @@ export default function App() {
       
       <View style={styles.playerCard}>
         <View style={styles.playerInfo}>
+          {/* Badge do Programa no Ar */}
+          <View style={styles.programBadge}>
+            <Ionicons name="radio" size={13} color={COLORS.primary} style={{ marginRight: 6 }} />
+            <Text style={styles.programBadgeText} numberOfLines={1}>
+              {metadata.program}{metadata.locutor ? ` • ${metadata.locutor}` : ''}
+            </Text>
+          </View>
+
+          {/* Nome da Música */}
           <Text style={styles.programTitle} numberOfLines={2}>{metadata.title}</Text>
+          {/* Artista / Banda */}
           <Text style={styles.locutorName} numberOfLines={1}>{metadata.artist}</Text>
         </View>
 
@@ -663,7 +727,27 @@ const styles = StyleSheet.create({
     shadowRadius: 30,
     elevation: 10,
   },
-  playerInfo: { alignItems: 'center', marginBottom: 35 },
+  playerInfo: { alignItems: 'center', marginBottom: 25, width: '100%' },
+  programBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(249, 168, 37, 0.15)',
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(249, 168, 37, 0.35)',
+    marginBottom: 14,
+    maxWidth: '92%',
+  },
+  programBadgeText: {
+    color: COLORS.primary,
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
   programTitle: { color: COLORS.text, fontSize: 22, fontWeight: '800', textAlign: 'center', marginBottom: 8, letterSpacing: 0.5 },
   locutorName: { color: COLORS.primary, fontSize: 16, fontWeight: '500', textAlign: 'center', opacity: 0.9 },
   
