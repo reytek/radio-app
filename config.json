@@ -1,6 +1,6 @@
 {
   "stream_url": "https://streaming.sistemakfmidia.com.br/listen/culturadepicoscombr/radio.mp3",
-  "metadata_api_url": "https://culturadepicos.com.br/getpgm.php",
+  "metadata_api_url": "https://streaming.sistemakfmidia.com.br/api/nowplaying/culturadepicoscombr",
   "news_api_url": "https://www.culturadepicos.com.br/noticias",
   "whatsapp_url": "https://api.whatsapp.com/send?phone=5589999830304",
   "whatsapp_display": "(89) 9 9983 - 0304",

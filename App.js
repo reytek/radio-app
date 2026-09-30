@@ -20,7 +20,7 @@ const COLORS = {
 
 const DEFAULT_CONFIG = {
   stream_url: 'https://streaming.sistemakfmidia.com.br/listen/culturadepicoscombr/radio.mp3',
-  metadata_api_url: 'https://culturadepicos.com.br/getpgm.php',
+  metadata_api_url: 'https://streaming.sistemakfmidia.com.br/api/nowplaying/culturadepicoscombr',
   news_api_url: 'https://www.culturadepicos.com.br/noticias',
   whatsapp_url: 'https://api.whatsapp.com/send?phone=5589999830304',
   whatsapp_display: '(89) 9 9983 - 0304',
@@ -212,24 +212,43 @@ export default function App() {
 
   const fetchMetadata = async () => {
     try {
-      // Utiliza a API oficial do site para buscar a programação/música em tempo real
-      const response = await fetch(config.metadata_api_url || DEFAULT_CONFIG.metadata_api_url);
+      const url = config.metadata_api_url || DEFAULT_CONFIG.metadata_api_url;
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`HTTP error ${response.status}`);
+      }
       const data = await response.json();
       
       let title = 'Rádio Cultura de Picos';
       let artist = '104,3 FM - Ao Vivo';
 
-      // Lógica espelhada do site: artista_ar e musica_ar
-      if (data?.artista_ar || data?.musica_ar) {
+      // 1. Formato AzuraCast da KF Mídia (novo)
+      if (data?.now_playing?.song) {
+        const songTitle = data.now_playing.song.title ? data.now_playing.song.title.trim() : '';
+        const songArtist = data.now_playing.song.artist ? data.now_playing.song.artist.trim() : '';
+        const songText = data.now_playing.song.text ? data.now_playing.song.text.trim() : '';
+        const streamer = data.live?.streamer_name ? data.live.streamer_name.trim() : '';
+
+        if (songTitle && songArtist && songArtist !== songTitle) {
+          title = songTitle;
+          artist = songArtist;
+        } else if (songText) {
+          title = songText;
+          artist = streamer || '104,3 FM - Ao Vivo';
+        } else if (songTitle) {
+          title = songTitle;
+          artist = streamer || '104,3 FM - Ao Vivo';
+        }
+      } 
+      // 2. Formato legado WordPress/getpgm.php (fallback)
+      else if (data?.artista_ar || data?.musica_ar) {
         const artista = data.artista_ar ? data.artista_ar.trim() : '';
         const musica = data.musica_ar ? data.musica_ar.trim() : '';
         
         if (musica !== '') {
-          // Se tem música tocando, exibe a música como principal e o programa/locutor embaixo
           title = musica;
           artist = artista !== '' ? artista : '104,3 FM - Ao Vivo';
         } else if (artista !== '') {
-          // Se não tem música específica (apenas programação ao vivo)
           title = artista;
           artist = '104,3 FM - Ao Vivo';
         }
@@ -237,8 +256,7 @@ export default function App() {
       
       setMetadata({ title, artist });
     } catch (error) {
-      console.log('Erro ao buscar metadados da API do site:', error);
-      // Fallback
+      console.log('Erro ao buscar metadados:', error);
       setMetadata({ title: 'Rádio Cultura de Picos', artist: '104,3 FM - Ao Vivo' });
     }
   };
