@@ -152,6 +152,7 @@ export default function App() {
     };
   });
   const [selectedNews, setSelectedNews] = useState(null);
+  const hasEverPlayedRef = React.useRef(false);
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
   // Carrega configuração remota dinâmica (com fallback seguro para configuração local)
@@ -188,20 +189,26 @@ export default function App() {
     initAudio();
   }, []);
 
-  // Controla o registro de controles na tela de bloqueio (essencial para Android background, se suportado)
+  // Controla o registro de controles na tela de bloqueio e na central de notificações
+  useEffect(() => {
+    if (playerStatus?.playing) {
+      hasEverPlayedRef.current = true;
+    }
+  }, [playerStatus?.playing]);
+
   useEffect(() => {
     const updateLockScreen = async () => {
       if (player && typeof player.setActiveForLockScreen === 'function') {
         try {
-          if (playerStatus?.playing) {
+          // Uma vez iniciada a reprodução, mantemos os controles na barra de notificações
+          // e na tela de bloqueio mesmo quando pausado, evitando que a notificação suma.
+          if (hasEverPlayedRef.current || playerStatus?.playing) {
             await player.setActiveForLockScreen(true, {
               title: metadata.title,
               artist: metadata.program ? `${metadata.artist} • ${metadata.program}` : metadata.artist,
               albumTitle: 'Rádio Cultura de Picos 104,3 FM',
               artworkUrl: 'https://files.arquivoskfmidia.com.br/streaming/logos/d744ac6d-eb59-435c-ace6-d00a792fafaa/principal.png'
             });
-          } else {
-            await player.setActiveForLockScreen(false);
           }
         } catch (err) {
           console.log('Erro ao configurar lock screen:', err);
@@ -376,9 +383,6 @@ export default function App() {
       />
       
       <View style={styles.playerCard}>
-        <TouchableOpacity style={styles.shareCardBtn} onPress={shareApp} accessibilityLabel="Compartilhar aplicativo">
-          <Ionicons name="share-social-outline" size={22} color={COLORS.primary} />
-        </TouchableOpacity>
         <View style={styles.playerInfo}>
           {/* Badge do Programa no Ar */}
           <View style={styles.programBadge}>
@@ -416,6 +420,9 @@ export default function App() {
           <SocialIcon name="instagram" color={COLORS.primary} url={config.instagram_url || DEFAULT_CONFIG.instagram_url} />
           <SocialIcon name="facebook" color={COLORS.primary} url={config.facebook_url || DEFAULT_CONFIG.facebook_url} />
           <SocialIcon name="youtube" color={COLORS.primary} url={config.youtube_url || DEFAULT_CONFIG.youtube_url} />
+          <TouchableOpacity style={styles.socialBtn} onPress={shareApp} accessibilityLabel="Compartilhar aplicativo">
+            <Ionicons name="share-social" size={21} color={COLORS.primary} />
+          </TouchableOpacity>
         </View>
       </View>
     </View>
@@ -640,6 +647,9 @@ export default function App() {
         <SocialIcon name="instagram" color={COLORS.primary} url={config.instagram_url || DEFAULT_CONFIG.instagram_url} />
         <SocialIcon name="facebook" color={COLORS.primary} url={config.facebook_url || DEFAULT_CONFIG.facebook_url} />
         <SocialIcon name="youtube" color={COLORS.primary} url={config.youtube_url || DEFAULT_CONFIG.youtube_url} />
+        <TouchableOpacity style={styles.socialBtn} onPress={shareApp} accessibilityLabel="Compartilhar aplicativo">
+          <Ionicons name="share-social" size={21} color={COLORS.primary} />
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -702,15 +712,6 @@ const styles = StyleSheet.create({
     shadowRadius: 30,
     elevation: 10,
   },
-  shareCardBtn: {
-    position: 'absolute',
-    top: 16,
-    right: 16,
-    padding: 8,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
-    zIndex: 2,
-  },
   playerInfo: { alignItems: 'center', marginBottom: 25, width: '100%' },
   programBadge: {
     flexDirection: 'row',
@@ -748,8 +749,8 @@ const styles = StyleSheet.create({
   playButtonTouchable: { flex: 1 },
   playGradient: { flex: 1, borderRadius: 45, alignItems: 'center', justifyContent: 'center' },
   
-  socialRow: { flexDirection: 'row', marginTop: 35, width: '100%', justifyContent: 'center', gap: 20 },
-  socialBtn: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
+  socialRow: { flexDirection: 'row', marginTop: 35, width: '100%', justifyContent: 'center', gap: 12 },
+  socialBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)' },
   
   sectionTitle: { color: COLORS.text, fontSize: 22, fontWeight: 'bold', marginBottom: 20, marginTop: 40 },
   newsCard: { backgroundColor: COLORS.card, borderRadius: 20, marginBottom: 20, overflow: 'hidden', borderBottomWidth: 3, borderBottomColor: COLORS.primary },
