@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, Image, TouchableOpacity, FlatList, Linking, Dimensions, ActivityIndicator, Modal, Animated, Share, Easing, Alert, Platform, ScrollView } from 'react-native';
+import { StyleSheet, Text, View, Image, TouchableOpacity, FlatList, Linking, Dimensions, ActivityIndicator, Modal, Animated, Share, Easing, Alert, Platform } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { StatusBar } from 'expo-status-bar';
@@ -35,6 +35,7 @@ const DEFAULT_CONFIG = {
   facebook_url: 'https://www.facebook.com/culturadepicos',
   youtube_url: 'https://www.youtube.com/channel/UCvyovWJljPlaWzogEdJgGWw',
   privacy_policy_url: 'https://www.culturadepicos.com.br/politica-de-privacidade',
+  play_store_url: 'https://play.google.com/store/apps/details?id=com.culturadepicos.app',
 };
 
 const REMOTE_CONFIG_URL = 'https://raw.githubusercontent.com/reytek/cultura-fm-config/main/config.json';
@@ -151,7 +152,6 @@ export default function App() {
     };
   });
   const [selectedNews, setSelectedNews] = useState(null);
-  const [privacyModalVisible, setPrivacyModalVisible] = useState(false);
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
   // Carrega configuração remota dinâmica (com fallback seguro para configuração local)
@@ -198,7 +198,7 @@ export default function App() {
               title: metadata.title,
               artist: metadata.program ? `${metadata.artist} • ${metadata.program}` : metadata.artist,
               albumTitle: 'Rádio Cultura de Picos 104,3 FM',
-              artworkUrl: 'https://culturadepicos.com.br/wp-content/uploads/2023/11/logo.png'
+              artworkUrl: 'https://files.arquivoskfmidia.com.br/streaming/logos/d744ac6d-eb59-435c-ace6-d00a792fafaa/principal.png'
             });
           } else {
             await player.setActiveForLockScreen(false);
@@ -376,6 +376,9 @@ export default function App() {
       />
       
       <View style={styles.playerCard}>
+        <TouchableOpacity style={styles.shareCardBtn} onPress={shareApp} accessibilityLabel="Compartilhar aplicativo">
+          <Ionicons name="share-social-outline" size={22} color={COLORS.primary} />
+        </TouchableOpacity>
         <View style={styles.playerInfo}>
           {/* Badge do Programa no Ar */}
           <View style={styles.programBadge}>
@@ -564,6 +567,17 @@ export default function App() {
     }
   };
 
+  const shareApp = async () => {
+    try {
+      const storeUrl = config.play_store_url || DEFAULT_CONFIG.play_store_url;
+      await Share.share({
+        message: `Ouça a Rádio Cultura de Picos 104,3 FM ao vivo e acompanhe as notícias! Baixe o app na Google Play:\n${storeUrl}`,
+      });
+    } catch (error) {
+      console.log('Erro ao compartilhar aplicativo:', error);
+    }
+  };
+
   const renderContact = () => (
     <View style={styles.tabContent}>
       <View style={styles.contactCard}>
@@ -604,11 +618,19 @@ export default function App() {
           </View>
         </View>
 
-        <TouchableOpacity style={styles.contactItem} onPress={() => setPrivacyModalVisible(true)}>
+        <TouchableOpacity style={styles.contactItem} onPress={() => Linking.openURL(config.privacy_policy_url || DEFAULT_CONFIG.privacy_policy_url)}>
           <Ionicons name="shield-checkmark" size={24} color={COLORS.primary} />
           <View style={styles.contactTextContent}>
             <Text style={styles.contactLabel}>Privacidade</Text>
             <Text style={styles.contactValue}>Política de Privacidade</Text>
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.contactItem} onPress={shareApp}>
+          <Ionicons name="share-social" size={24} color={COLORS.primary} />
+          <View style={styles.contactTextContent}>
+            <Text style={styles.contactLabel}>Indique para amigos</Text>
+            <Text style={styles.contactValue}>Compartilhar Aplicativo</Text>
           </View>
         </TouchableOpacity>
       </View>
@@ -642,53 +664,6 @@ export default function App() {
         <TabItem icon="newspaper" label="NOTÍCIAS" active={activeTab === 'news'} onPress={() => setActiveTab('news')} />
         <TabItem icon="mail" label="CONTATO" active={activeTab === 'contact'} onPress={() => setActiveTab('contact')} />
       </View>
-
-      <Modal
-        visible={privacyModalVisible}
-        animationType="slide"
-        onRequestClose={() => setPrivacyModalVisible(false)}
-      >
-        <View style={styles.modalContainer}>
-          <View style={styles.modalHeader}>
-            <TouchableOpacity onPress={() => setPrivacyModalVisible(false)} style={styles.closeButton}>
-              <Ionicons name="chevron-down" size={32} color={COLORS.primary} />
-            </TouchableOpacity>
-            <View style={styles.headerTextContainer}>
-              <Text style={styles.modalTitle}>Política de Privacidade</Text>
-              <Text style={styles.modalSubtitle}>Rádio Cultura de Picos FM 104,3</Text>
-            </View>
-          </View>
-          <ScrollView style={{ flex: 1, padding: 20 }}>
-            <Text style={{ color: COLORS.primary, fontSize: 18, fontWeight: 'bold', marginBottom: 10 }}>Política de Privacidade</Text>
-            <Text style={{ color: COLORS.textDim, fontSize: 12, marginBottom: 15 }}>Última atualização: Fevereiro de 2026</Text>
-
-            <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, marginBottom: 15 }}>
-              A Rádio Educativa de Picos (Cultura FM 104,3 MHz) respeita a privacidade de seus ouvintes e leitores. Esta Política de Privacidade descreve como o nosso aplicativo mobile lida com as informações de seus usuários.
-            </Text>
-
-            <Text style={{ color: COLORS.primary, fontSize: 15, fontWeight: 'bold', marginTop: 10, marginBottom: 5 }}>1. Coleta e Uso de Dados Pessoais</Text>
-            <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, marginBottom: 10 }}>
-              • Sem Cadastro ou Login: Nós NÃO exigimos cadastro, criação de conta, nome, e-mail, telefone ou senha para que você utilize o aplicativo.{"\n"}
-              • Nenhum Dado Sensível Coletado: Não coletamos fotos, contatos, localização GPS precisa, dados financeiros ou arquivos do seu dispositivo.
-            </Text>
-
-            <Text style={{ color: COLORS.primary, fontSize: 15, fontWeight: 'bold', marginTop: 10, marginBottom: 5 }}>2. Transmissão e Dados Técnicos</Text>
-            <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, marginBottom: 10 }}>
-              O aplicativo realiza conexões com os servidores oficiais da emissora (culturadepicos.com.br) para transmissão do áudio ao vivo e exibição das últimas notícias. Dados técnicos normais de rede (endereço IP temporário) são processados exclusivamente para entregar o áudio e notícias com qualidade.
-            </Text>
-
-            <Text style={{ color: COLORS.primary, fontSize: 15, fontWeight: 'bold', marginTop: 10, marginBottom: 5 }}>3. Reprodução em Segundo Plano</Text>
-            <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, marginBottom: 10 }}>
-              O aplicativo utiliza funcionalidade de áudio em segundo plano (Media Playback) para permitir que a rádio continue tocando enquanto você utiliza outros apps ou com a tela apagada. Você pode pausar o som a qualquer momento pela central de notificações do celular.
-            </Text>
-
-            <Text style={{ color: COLORS.primary, fontSize: 15, fontWeight: 'bold', marginTop: 10, marginBottom: 5 }}>4. Contato</Text>
-            <Text style={{ color: COLORS.text, fontSize: 14, lineHeight: 20, marginBottom: 30 }}>
-              Dúvidas sobre a privacidade? Entre em contato pelo e-mail: gestaoculturafm@gmail.com ou pelo telefone (89) 3422-9393.
-            </Text>
-          </ScrollView>
-        </View>
-      </Modal>
     </LinearGradient>
   );
 }
@@ -726,6 +701,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.6,
     shadowRadius: 30,
     elevation: 10,
+  },
+  shareCardBtn: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    padding: 8,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    zIndex: 2,
   },
   playerInfo: { alignItems: 'center', marginBottom: 25, width: '100%' },
   programBadge: {

@@ -34,7 +34,12 @@
       "package": "com.culturadepicos.app",
       "permissions": [
         "INTERNET",
-        "MODIFY_AUDIO_SETTINGS"
+        "MODIFY_AUDIO_SETTINGS",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "web": {
@@ -44,7 +49,7 @@
       [
         "expo-audio",
         {
-          "enableBackgroundPlayback": true
+          "recordAudioAndroid": false
         }
       ]
     ],
