@@ -152,7 +152,7 @@ export default function App() {
     };
   });
   const [selectedNews, setSelectedNews] = useState(null);
-  const hasEverPlayedRef = React.useRef(false);
+  const isLockScreenActiveRef = React.useRef(false);
   const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
   // Carrega configuração remota dinâmica (com fallback seguro para configuração local)
@@ -189,34 +189,36 @@ export default function App() {
     initAudio();
   }, []);
 
-  // Controla o registro de controles na tela de bloqueio e na central de notificações
+  // Controla o registro de controles na tela de bloqueio e na central de notificações.
+  // Ativa a MediaSession apenas uma vez quando a reprodução inicia e usa updateLockScreenMetadata
+  // nas atualizações seguintes, evitando recriar a sessão a cada mudança de estado/música.
   useEffect(() => {
-    if (playerStatus?.playing) {
-      hasEverPlayedRef.current = true;
-    }
-  }, [playerStatus?.playing]);
+    const syncLockScreen = async () => {
+      if (!player) return;
 
-  useEffect(() => {
-    const updateLockScreen = async () => {
-      if (player && typeof player.setActiveForLockScreen === 'function') {
-        try {
-          // Uma vez iniciada a reprodução, mantemos os controles na barra de notificações
-          // e na tela de bloqueio mesmo quando pausado, evitando que a notificação suma.
-          if (hasEverPlayedRef.current || playerStatus?.playing) {
-            await player.setActiveForLockScreen(true, {
-              title: metadata.title,
-              artist: metadata.program ? `${metadata.artist} • ${metadata.program}` : metadata.artist,
-              albumTitle: 'Rádio Cultura de Picos 104,3 FM',
-              artworkUrl: 'https://files.arquivoskfmidia.com.br/streaming/logos/d744ac6d-eb59-435c-ace6-d00a792fafaa/principal.png'
-            });
+      const lockMetadata = {
+        title: metadata.title,
+        artist: metadata.program ? `${metadata.artist} • ${metadata.program}` : metadata.artist,
+        albumTitle: 'Rádio Cultura de Picos 104,3 FM',
+        artworkUrl: 'https://files.arquivoskfmidia.com.br/streaming/logos/d744ac6d-eb59-435c-ace6-d00a792fafaa/principal.png',
+      };
+
+      try {
+        if (!isLockScreenActiveRef.current) {
+          if (playerStatus?.playing && typeof player.setActiveForLockScreen === 'function') {
+            isLockScreenActiveRef.current = true;
+            await player.setActiveForLockScreen(true, lockMetadata);
           }
-        } catch (err) {
-          console.log('Erro ao configurar lock screen:', err);
+        } else if (typeof player.updateLockScreenMetadata === 'function') {
+          await player.updateLockScreenMetadata(lockMetadata);
         }
+      } catch (err) {
+        console.log('Erro ao configurar lock screen:', err);
       }
     };
-    updateLockScreen();
-  }, [playerStatus?.playing, metadata.title, metadata.artist, metadata.program]);
+
+    syncLockScreen();
+  }, [player, playerStatus?.playing, metadata.title, metadata.artist, metadata.program]);
 
   useEffect(() => {
     if (playerStatus?.playing) {
